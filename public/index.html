@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realtime Network Chat</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+    <div class="chat-container">
+        <header>
+            <h1>Realtime Network Chat</h1>
+        </header>
+        <div class="chat-box">
+            <div id="content" class="messages"></div>
+        </div>
+        <div class="user-input">
+            <input id="name" type="text" placeholder="Your name" />
+            <div class="message-area">
+                <input id="field" type="text" placeholder="Message" />
+                <button id="send">Send</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Script must be loaded AFTER the HTML elements it references -->
+    <script src="./chat.js"></script>
+</body>
+</html>
