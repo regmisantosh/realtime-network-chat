@@ -12,3 +12,5 @@ A simple chat application built by Santosh Regmi with Node.js, Express and Socke
 - Socket.io
 - HTML/CSS/JavaScript
 
+
+Node modules were not supposed to be pushed, but I pushed them anyway! Lol
