@@ -23,9 +23,10 @@ const io = new Server(server);
 // Serve static files (including index.html at '/') from the public directory
 app.use(express.static(path.join(__dirname, 'public')));
 
-function createSystemMessage(message) {
+function createSystemMessage(message, kind = 'notice') {
   return {
     type: 'system',
+    kind,
     username: 'admin',
     message,
     timestamp: Date.now(),
@@ -42,24 +43,71 @@ function verifyAdminPassword(candidate) {
   return crypto.timingSafeEqual(expectedHash, candidateHash);
 }
 
+function broadcastPresence() {
+  const users = [];
+  for (const [, clientSocket] of io.sockets.sockets) {
+    users.push({
+      id: clientSocket.id,
+      username: clientSocket.data.username || null,
+      isAdmin: Boolean(clientSocket.data.isAdmin),
+    });
+  }
+  io.emit('user_count', users.length);
+  io.emit('presence', users);
+}
+
 io.on('connection', (socket) => {
   console.log(`User connected (${socket.id})`);
   const messageTimestamps = [];
   const failedAdminAttempts = [];
   socket.data.isAdmin = false;
+  socket.data.username = null;
 
   // Send a welcome message to the newly connected client
   socket.emit(
     'message',
     createSystemMessage(
-      'Hey, new member, welcome to the chat, app developed by Santosh Regmi! Messages are realtime and not stored in the database!'
+      'Hey, new member, welcome to the chat, app developed by Santosh Regmi! Messages are realtime and not stored in the database!',
+      'announcement'
     )
   );
+
+  // Update online user count and presence list for all clients
+  broadcastPresence();
+
+  // Allow clients to sync their display name for the live online list
+  socket.on('set_username', (rawName) => {
+    if (typeof rawName !== 'string') {
+      return;
+    }
+    const trimmed = rawName.trim();
+    if (!trimmed) {
+      if (socket.data.username !== null) {
+        socket.data.username = null;
+        broadcastPresence();
+      }
+      return;
+    }
+    if (trimmed.length > MAX_USERNAME_LENGTH) {
+      return;
+    }
+    const normalized = trimmed.toLowerCase();
+    if (RESERVED_USERNAMES.has(normalized)) {
+      return;
+    }
+    if (normalized === ADMIN_USERNAME && !socket.data.isAdmin) {
+      return;
+    }
+    if (socket.data.username !== trimmed) {
+      socket.data.username = trimmed;
+      broadcastPresence();
+    }
+  });
 
   // Notify other clients that someone has joined
   socket.broadcast.emit(
     'message',
-    createSystemMessage('A new user has joined the chat.')
+    createSystemMessage('A new user has joined the chat.', 'notice')
   );
 
   // Handle incoming messages with validation, admin auth, and rate limiting
@@ -150,7 +198,9 @@ io.on('connection', (socket) => {
         }
 
         socket.data.isAdmin = true;
+        socket.data.username = 'admin';
         socket.emit('admin_authenticated');
+        broadcastPresence();
       }
     }
 
@@ -171,8 +221,17 @@ io.on('connection', (socket) => {
     messageTimestamps.push(now);
 
     if (isAdminAttempt) {
-      io.emit('message', createSystemMessage(message));
+      if (socket.data.username !== 'admin') {
+        socket.data.username = 'admin';
+        broadcastPresence();
+      }
+      io.emit('message', createSystemMessage(message, 'announcement'));
       return;
+    }
+
+    if (socket.data.username !== username) {
+      socket.data.username = username;
+      broadcastPresence();
     }
 
     io.emit('message', {
@@ -190,9 +249,10 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     console.log(`User disconnected (${socket.id})`);
+    broadcastPresence();
     socket.broadcast.emit(
       'message',
-      createSystemMessage('A user has left the chat.')
+      createSystemMessage('A user has left the chat.', 'notice')
     );
   });
 });

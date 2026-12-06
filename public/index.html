@@ -8,30 +8,149 @@
     <script src="/socket.io/socket.io.js"></script>
 </head>
 <body>
-    <div class="chat-container">
-        <header>
-            <h1>Realtime Network Chat</h1>
-            <span id="connection-status" class="status-badge connecting" aria-live="polite">Connecting...</span>
-        </header>
-        <div class="chat-box">
-            <div id="content" class="messages" role="log" aria-live="polite" aria-label="Chat messages"></div>
-        </div>
-        <div class="user-input">
-            <div id="error-banner" class="error-banner" role="alert" hidden></div>
-            <label for="name" class="sr-only">Your name</label>
-            <input id="name" type="text" placeholder="Your name" maxlength="30" autocomplete="username" />
-            <div id="admin-password-wrap" class="admin-password-wrap" hidden>
-                <label for="admin-password" class="sr-only">Admin password</label>
-                <input id="admin-password" type="password" placeholder="Enter admin password" autocomplete="current-password" />
+    <div class="workspace">
+        <!-- Desktop Left Sidebar -->
+        <aside class="sidebar" aria-label="Room details and active users">
+            <div class="sidebar-header">
+                <div class="sidebar-title-row">
+                    <span class="brand-name">Realtime Network Chat</span>
+                    <span class="ephemeral-tag" title="Messages are not stored in any database">Ephemeral</span>
+                </div>
+                <div class="sidebar-status">
+                    <span id="sidebar-status-dot" class="status-dot connecting" aria-hidden="true"></span>
+                    <span id="sidebar-status-text" class="status-text">Connecting</span>
+                </div>
             </div>
-            <div id="admin-verified-note" class="admin-verified-note" hidden>
-                Verified as admin (messages will broadcast as server announcements)
+
+            <section class="sidebar-section presence-section" aria-label="Online users">
+                <div class="section-heading">
+                    <span>Online</span>
+                    <span id="sidebar-online-count" class="count-pill">0</span>
+                </div>
+                <ul id="online-list" class="online-list"></ul>
+            </section>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-actions">
+                    <button id="copy-link-btn" class="sidebar-btn" type="button">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                        </svg>
+                        <span id="copy-link-label">Copy room link</span>
+                    </button>
+                    <button id="sound-toggle-btn" class="sidebar-btn" type="button" aria-pressed="false">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        </svg>
+                        <span>Sound alerts</span>
+                        <span id="sound-state" class="btn-meta">Off</span>
+                    </button>
+                    <button id="clear-chat-btn" class="sidebar-btn" type="button">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18"></path>
+                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                        </svg>
+                        <span>Clear local chat</span>
+                    </button>
+                </div>
+                <p class="sidebar-footnote">Messages exist only in memory while connected. Refreshing clears history.</p>
             </div>
-            <div class="message-area">
-                <label for="field" class="sr-only">Message</label>
-                <input id="field" type="text" placeholder="Message" maxlength="1000" autocomplete="off" />
-                <button id="send" type="button">Send</button>
-            </div>
+        </aside>
+
+        <!-- Main Chat Column -->
+        <div class="chat-main">
+            <header class="chat-header">
+                <div class="header-brand">
+                    <div class="header-title-row">
+                        <h1 class="mobile-title">Realtime Network Chat</h1>
+                        <h1 class="desktop-title"><span class="channel-hash">#</span> general</h1>
+                        <span class="ephemeral-tag mobile-only" title="Messages are not stored in any database">Ephemeral</span>
+                    </div>
+                    <div class="header-meta">
+                        <span class="desktop-subtitle">Live local network room &middot; No database</span>
+                        <span class="mobile-status-group">
+                            <span id="connection-dot" class="status-dot connecting" aria-hidden="true"></span>
+                            <span id="connection-status" class="status-text" aria-live="polite">Connecting</span>
+                            <span id="user-count-sep" class="meta-sep" hidden>&middot;</span>
+                            <span id="user-count" class="user-count" hidden></span>
+                        </span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle theme">
+                        <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2"></path>
+                            <path d="M12 20v2"></path>
+                            <path d="m4.93 4.93 1.41 1.41"></path>
+                            <path d="m17.66 17.66 1.41 1.41"></path>
+                            <path d="M2 12h2"></path>
+                            <path d="M20 12h2"></path>
+                            <path d="m6.34 17.66-1.41 1.41"></path>
+                            <path d="m19.07 4.93-1.41 1.41"></path>
+                        </svg>
+                        <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <main class="chat-box">
+                <div id="messages-scroll" class="messages-scroll">
+                    <div id="content" class="messages" role="log" aria-live="polite" aria-label="Chat messages"></div>
+                </div>
+                <button id="scroll-bottom" class="scroll-bottom-btn" type="button" hidden>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14"></path>
+                        <path d="m19 12-7 7-7-7"></path>
+                    </svg>
+                    <span id="scroll-bottom-label">New messages</span>
+                </button>
+            </main>
+
+            <footer class="composer-area">
+                <div class="composer-inner">
+                    <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+                    <div class="composer-card">
+                        <div class="composer-identity">
+                            <label for="name" class="identity-label">From</label>
+                            <input id="name" type="text" placeholder="Enter your name" maxlength="30" autocomplete="username" />
+                            <span id="admin-verified-note" class="admin-badge" hidden>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M20 6 9 17l-5-5"></path>
+                                </svg>
+                                Admin
+                            </span>
+                            <span id="char-count" class="char-count" hidden></span>
+                        </div>
+
+                        <div id="admin-password-wrap" class="admin-password-wrap" hidden>
+                            <svg class="lock-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <label for="admin-password" class="sr-only">Admin password</label>
+                            <input id="admin-password" type="password" placeholder="Enter admin password to broadcast" autocomplete="current-password" />
+                        </div>
+
+                        <div class="message-area">
+                            <label for="field" class="sr-only">Message</label>
+                            <input id="field" type="text" placeholder="Write a message..." maxlength="1000" autocomplete="off" />
+                            <button id="send" class="send-btn" type="button" aria-label="Send message" title="Send (Enter)">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 19V5"></path>
+                                    <path d="m5 12 7-7 7 7"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </footer>
         </div>
     </div>
 
