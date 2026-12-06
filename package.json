@@ -1,28 +1,27 @@
 {
-  "name": "realtimechat",
+  "name": "realtime-network-chat",
   "version": "1.0.0",
-  "description": "Real Time Chat With NodeJS, Socket.io and ExpressJS",
+  "description": "Real Time Chat With Node.js, Socket.io and Express",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js"
   },
   "repository": {
-    "type": "git"
+    "type": "git",
+    "url": "https://github.com/regmisantosh/realtime-network-chat.git"
   },
   "keywords": [
     "nodejs",
     "socket.io",
-    "expressJS",
-    "extwiii",
+    "express",
     "chat",
-    "app"
+    "realtime"
   ],
-  "author": "Bilal Cagiran",
+  "author": "Santosh Regmi",
   "license": "Apache-2.0",
   "dependencies": {
     "dotenv": "^16.5.0",
-    "express": "^4.14.0",
-    "jade": "^1.11.0",
-    "socket.io": "^1.5.0"
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
   }
 }

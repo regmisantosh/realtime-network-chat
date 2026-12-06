@@ -1,81 +1,168 @@
+document.addEventListener('DOMContentLoaded', () => {
+    const MAX_DOM_MESSAGES = 200;
+    const socket = io();
+    const field = document.getElementById('field');
+    const sendButton = document.getElementById('send');
+    const content = document.getElementById('content');
+    const nameInput = document.getElementById('name');
+    const statusBadge = document.getElementById('connection-status');
+    const errorBanner = document.getElementById('error-banner');
 
-window.onload = function() {
-    var messages = [];
-    var socket = io();  // Connect to the server without specifying URL
-    var field = document.getElementById("field");
-    var sendButton = document.getElementById("send");
-    var content = document.getElementById("content");
-    var name = document.getElementById("name");
+    let errorTimer = null;
 
-    // Check for saved username
-    const savedUsername = localStorage.getItem('chatUsername');
-    if (savedUsername) {
-        name.value = savedUsername;
+    function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.hidden = false;
+        if (errorTimer) {
+            clearTimeout(errorTimer);
+        }
+        errorTimer = setTimeout(() => {
+            errorBanner.hidden = true;
+            errorBanner.textContent = '';
+        }, 4000);
     }
 
-    // Message listener
-    socket.on('message', function (data) {
-        if(data.message) {
-            messages.push(data);
-            renderMessages();
-        } else {
-            console.log("There is a problem:", data);
+    function clearError() {
+        if (errorTimer) {
+            clearTimeout(errorTimer);
+            errorTimer = null;
         }
-    });
+        errorBanner.hidden = true;
+        errorBanner.textContent = '';
+    }
 
-    // Function to render messages with proper styling
-    function renderMessages() {
-        var html = '';
-        for(var i=0; i<messages.length; i++) {
-            const isCurrentUser = messages[i].username === name.value && messages[i].username !== 'Sanadmin';
-            const messageClass = isCurrentUser ? 'message user-message' : 
-                                (messages[i].username === 'Sanadmin' ? 'message server-message' : 'message other-message');
-            
-            html += `<div class="${messageClass}">`;
-            if (messages[i].username !== 'Sanadmin') {
-                html += `<div class="message-header">${messages[i].username || 'Unknown'}</div>`;
-            }
-            html += `<div class="message-text">${messages[i].message}</div>`;
-            html += '</div>';
+    function setConnectionStatus(state, label) {
+        statusBadge.className = `status-badge ${state}`;
+        statusBadge.textContent = label;
+        sendButton.disabled = state !== 'connected';
+    }
+
+    // Restore saved username safely
+    try {
+        const savedUsername = localStorage.getItem('chatUsername');
+        if (savedUsername) {
+            nameInput.value = savedUsername.trim();
         }
-        content.innerHTML = html;
+    } catch (_) {
+        // Ignore storage errors (e.g., private browsing restrictions)
+    }
+
+    // Append a single message safely using textContent (no innerHTML / XSS-safe)
+    function appendMessage(data) {
+        if (!data || typeof data !== 'object' || typeof data.message !== 'string') {
+            console.warn('Ignored malformed message payload:', data);
+            return;
+        }
+
+        const isSystem = data.type === 'system';
+        const isCurrentUser = !isSystem && Boolean(data.senderId) && data.senderId === socket.id;
+
+        const messageEl = document.createElement('div');
+        if (isSystem) {
+            messageEl.className = 'message server-message';
+        } else if (isCurrentUser) {
+            messageEl.className = 'message user-message';
+        } else {
+            messageEl.className = 'message other-message';
+        }
+
+        if (!isSystem) {
+            const headerEl = document.createElement('div');
+            headerEl.className = 'message-header';
+            headerEl.textContent =
+                typeof data.username === 'string' && data.username.trim()
+                    ? data.username.trim()
+                    : 'Unknown';
+            messageEl.appendChild(headerEl);
+        }
+
+        const textEl = document.createElement('div');
+        textEl.className = 'message-text';
+        textEl.textContent = data.message;
+        messageEl.appendChild(textEl);
+
+        content.appendChild(messageEl);
+
+        // Cap rendered DOM nodes to avoid unbounded memory growth
+        while (content.children.length > MAX_DOM_MESSAGES) {
+            content.removeChild(content.firstChild);
+        }
+
         content.scrollTop = content.scrollHeight;
     }
 
-    // Send message function
-    function sendMessage() {
-        if(name.value.trim() === "") {
-            alert("Please type your name!");
-            name.focus();
-            return;
-        }
-        
-        var text = field.value.trim();
-        if(text !== "") {
-            // Save username for future use
-            localStorage.setItem('chatUsername', name.value);
-            
-            socket.emit('send', { message: text, username: name.value });
-            field.value = '';
-        }
-        field.focus();
-    }
-    
-    // Button to send message
-    sendButton.onclick = sendMessage;
-    
-    // Enter key listener
-    field.addEventListener('keypress', function(e) {
-        if (e.key === 'Enter') {
-            sendMessage();
-            e.preventDefault();
+    // Socket lifecycle & message listeners
+    socket.on('connect', () => {
+        setConnectionStatus('connected', 'Connected');
+        clearError();
+    });
+
+    socket.on('disconnect', () => {
+        setConnectionStatus('disconnected', 'Disconnected');
+        showError('Disconnected from server. Attempting to reconnect...');
+    });
+
+    socket.on('connect_error', () => {
+        setConnectionStatus('connecting', 'Reconnecting...');
+    });
+
+    socket.on('message', (data) => {
+        appendMessage(data);
+    });
+
+    socket.on('chat_error', (err) => {
+        if (err && typeof err.message === 'string') {
+            showError(err.message);
         }
     });
-    
-    // Focus message field if username is already set
-    if(name.value.trim() !== "") {
+
+    function sendMessage() {
+        if (!socket.connected) {
+            showError('Not connected to the server. Please wait...');
+            return;
+        }
+
+        const username = nameInput.value.trim();
+        if (!username) {
+            showError('Please enter your name before sending a message.');
+            nameInput.focus();
+            return;
+        }
+
+        const text = field.value.trim();
+        if (!text) {
+            field.focus();
+            return;
+        }
+
+        clearError();
+        nameInput.value = username;
+        try {
+            localStorage.setItem('chatUsername', username);
+        } catch (_) {
+            // Ignore storage errors
+        }
+
+        socket.emit('send', { message: text, username });
+        field.value = '';
+        field.focus();
+    }
+
+    sendButton.addEventListener('click', sendMessage);
+
+    field.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    nameInput.addEventListener('input', clearError);
+    field.addEventListener('input', clearError);
+
+    if (nameInput.value.trim() !== '') {
         field.focus();
     } else {
-        name.focus();
+        nameInput.focus();
     }
-}
+});
