@@ -21,10 +21,12 @@ A real-time chat application built by Santosh Regmi with Node.js, Express, and S
    ```
 
 2. **Configure environment (optional)**
-   Create a `.env` file in the project root to override the default port (`3700`):
+   Copy `.env.example` to `.env` to override the default port (`3700`) and enable password-protected `admin` server announcements:
    ```env
    PORT=3700
+   ADMIN_PASSWORD=your-secret-password
    ```
+   When `ADMIN_PASSWORD` is set, typing `admin` as your username prompts for the password and broadcasts verified messages as server announcements.
 
 3. **Start the server**
    ```bash

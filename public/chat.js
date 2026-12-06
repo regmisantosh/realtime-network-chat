@@ -1,14 +1,33 @@
 document.addEventListener('DOMContentLoaded', () => {
     const MAX_DOM_MESSAGES = 200;
+    const ADMIN_USERNAME = 'admin';
+
     const socket = io();
     const field = document.getElementById('field');
     const sendButton = document.getElementById('send');
     const content = document.getElementById('content');
     const nameInput = document.getElementById('name');
+    const adminPasswordWrap = document.getElementById('admin-password-wrap');
+    const adminPasswordInput = document.getElementById('admin-password');
+    const adminVerifiedNote = document.getElementById('admin-verified-note');
     const statusBadge = document.getElementById('connection-status');
     const errorBanner = document.getElementById('error-banner');
 
     let errorTimer = null;
+    let isAdminAuthenticated = false;
+
+    function isAdminName(value) {
+        return value.trim().toLowerCase() === ADMIN_USERNAME;
+    }
+
+    function updateAdminUI() {
+        const usingAdminName = isAdminName(nameInput.value);
+        adminPasswordWrap.hidden = !usingAdminName || isAdminAuthenticated;
+        adminVerifiedNote.hidden = !usingAdminName || !isAdminAuthenticated;
+        if (!usingAdminName) {
+            adminPasswordInput.value = '';
+        }
+    }
 
     function showError(msg) {
         errorBanner.textContent = msg;
@@ -37,10 +56,10 @@ document.addEventListener('DOMContentLoaded', () => {
         sendButton.disabled = state !== 'connected';
     }
 
-    // Restore saved username safely
+    // Restore saved username safely (never auto-restore admin username)
     try {
         const savedUsername = localStorage.getItem('chatUsername');
-        if (savedUsername) {
+        if (savedUsername && !isAdminName(savedUsername)) {
             nameInput.value = savedUsername.trim();
         }
     } catch (_) {
@@ -93,11 +112,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Socket lifecycle & message listeners
     socket.on('connect', () => {
+        isAdminAuthenticated = false;
+        updateAdminUI();
         setConnectionStatus('connected', 'Connected');
         clearError();
     });
 
     socket.on('disconnect', () => {
+        isAdminAuthenticated = false;
+        updateAdminUI();
         setConnectionStatus('disconnected', 'Disconnected');
         showError('Disconnected from server. Attempting to reconnect...');
     });
@@ -108,6 +131,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     socket.on('message', (data) => {
         appendMessage(data);
+    });
+
+    socket.on('admin_authenticated', () => {
+        isAdminAuthenticated = true;
+        adminPasswordInput.value = '';
+        field.value = '';
+        updateAdminUI();
+        clearError();
+        field.focus();
+    });
+
+    socket.on('admin_auth_required', (err) => {
+        isAdminAuthenticated = false;
+        updateAdminUI();
+        showError((err && err.message) || 'Enter the admin password to send as admin.');
+        adminPasswordInput.focus();
+    });
+
+    socket.on('admin_auth_failed', (err) => {
+        isAdminAuthenticated = false;
+        adminPasswordInput.value = '';
+        updateAdminUI();
+        showError((err && err.message) || 'Incorrect admin password.');
+        adminPasswordInput.focus();
     });
 
     socket.on('chat_error', (err) => {
@@ -135,17 +182,35 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        clearError();
-        nameInput.value = username;
-        try {
-            localStorage.setItem('chatUsername', username);
-        } catch (_) {
-            // Ignore storage errors
+        const usingAdminName = isAdminName(username);
+        const payload = { message: text, username };
+
+        if (usingAdminName && !isAdminAuthenticated) {
+            const password = adminPasswordInput.value;
+            if (!password) {
+                updateAdminUI();
+                showError('Please enter the admin password to send as admin.');
+                adminPasswordInput.focus();
+                return;
+            }
+            payload.adminPassword = password;
         }
 
-        socket.emit('send', { message: text, username });
-        field.value = '';
-        field.focus();
+        clearError();
+        nameInput.value = username;
+        if (!usingAdminName) {
+            try {
+                localStorage.setItem('chatUsername', username);
+            } catch (_) {
+                // Ignore storage errors
+            }
+        }
+
+        socket.emit('send', payload);
+        if (!usingAdminName || isAdminAuthenticated) {
+            field.value = '';
+            field.focus();
+        }
     }
 
     sendButton.addEventListener('click', sendMessage);
@@ -157,8 +222,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    nameInput.addEventListener('input', clearError);
+    adminPasswordInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            if (field.value.trim()) {
+                sendMessage();
+            } else {
+                field.focus();
+            }
+        }
+    });
+
+    nameInput.addEventListener('input', () => {
+        clearError();
+        updateAdminUI();
+    });
+    adminPasswordInput.addEventListener('input', clearError);
     field.addEventListener('input', clearError);
+
+    updateAdminUI();
 
     if (nameInput.value.trim() !== '') {
         field.focus();

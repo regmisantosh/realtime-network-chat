@@ -20,6 +20,13 @@
             <div id="error-banner" class="error-banner" role="alert" hidden></div>
             <label for="name" class="sr-only">Your name</label>
             <input id="name" type="text" placeholder="Your name" maxlength="30" autocomplete="username" />
+            <div id="admin-password-wrap" class="admin-password-wrap" hidden>
+                <label for="admin-password" class="sr-only">Admin password</label>
+                <input id="admin-password" type="password" placeholder="Enter admin password" autocomplete="current-password" />
+            </div>
+            <div id="admin-verified-note" class="admin-verified-note" hidden>
+                Verified as admin (messages will broadcast as server announcements)
+            </div>
             <div class="message-area">
                 <label for="field" class="sr-only">Message</label>
                 <input id="field" type="text" placeholder="Message" maxlength="1000" autocomplete="off" />

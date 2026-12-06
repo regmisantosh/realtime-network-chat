@@ -1,16 +1,20 @@
 require('dotenv').config();
 
+const crypto = require('crypto');
 const http = require('http');
 const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3700;
+const ADMIN_USERNAME = 'admin';
+const RESERVED_USERNAMES = new Set(['system']);
 const MAX_USERNAME_LENGTH = 30;
 const MAX_MESSAGE_LENGTH = 1000;
 const RATE_LIMIT_WINDOW_MS = 5000;
 const RATE_LIMIT_MAX_MESSAGES = 5;
-const RESERVED_USERNAMES = new Set(['sanadmin', 'system', 'admin']);
+const ADMIN_AUTH_WINDOW_MS = 60000;
+const ADMIN_AUTH_MAX_FAILURES = 5;
 
 const app = express();
 const server = http.createServer(app);
@@ -22,15 +26,27 @@ app.use(express.static(path.join(__dirname, 'public')));
 function createSystemMessage(message) {
   return {
     type: 'system',
-    username: 'Sanadmin',
+    username: 'admin',
     message,
     timestamp: Date.now(),
   };
 }
 
+function verifyAdminPassword(candidate) {
+  const configured = process.env.ADMIN_PASSWORD;
+  if (!configured || typeof candidate !== 'string' || !candidate) {
+    return false;
+  }
+  const expectedHash = crypto.createHash('sha256').update(configured).digest();
+  const candidateHash = crypto.createHash('sha256').update(candidate).digest();
+  return crypto.timingSafeEqual(expectedHash, candidateHash);
+}
+
 io.on('connection', (socket) => {
   console.log(`User connected (${socket.id})`);
   const messageTimestamps = [];
+  const failedAdminAttempts = [];
+  socket.data.isAdmin = false;
 
   // Send a welcome message to the newly connected client
   socket.emit(
@@ -46,7 +62,7 @@ io.on('connection', (socket) => {
     createSystemMessage('A new user has joined the chat.')
   );
 
-  // Handle incoming messages with validation and rate limiting
+  // Handle incoming messages with validation, admin auth, and rate limiting
   socket.on('send', (data) => {
     if (!data || typeof data !== 'object') {
       socket.emit('chat_error', { message: 'Invalid message payload.' });
@@ -73,7 +89,8 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    const normalizedUsername = username.toLowerCase();
+    if (RESERVED_USERNAMES.has(normalizedUsername)) {
       socket.emit('chat_error', {
         message: 'That username is reserved. Please choose another name.',
       });
@@ -92,6 +109,51 @@ io.on('connection', (socket) => {
     }
 
     const now = Date.now();
+    const isAdminAttempt = normalizedUsername === ADMIN_USERNAME;
+
+    if (isAdminAttempt) {
+      if (!process.env.ADMIN_PASSWORD) {
+        socket.emit('chat_error', {
+          message: 'Admin messaging is not configured (set ADMIN_PASSWORD in .env).',
+        });
+        return;
+      }
+
+      if (!socket.data.isAdmin) {
+        while (
+          failedAdminAttempts.length > 0 &&
+          now - failedAdminAttempts[0] > ADMIN_AUTH_WINDOW_MS
+        ) {
+          failedAdminAttempts.shift();
+        }
+
+        if (failedAdminAttempts.length >= ADMIN_AUTH_MAX_FAILURES) {
+          socket.emit('chat_error', {
+            message: 'Too many failed admin password attempts. Please wait a minute.',
+          });
+          return;
+        }
+
+        if (typeof data.adminPassword !== 'string' || !data.adminPassword) {
+          socket.emit('admin_auth_required', {
+            message: 'Enter the admin password to send as admin.',
+          });
+          return;
+        }
+
+        if (!verifyAdminPassword(data.adminPassword)) {
+          failedAdminAttempts.push(now);
+          socket.emit('admin_auth_failed', {
+            message: 'Incorrect admin password.',
+          });
+          return;
+        }
+
+        socket.data.isAdmin = true;
+        socket.emit('admin_authenticated');
+      }
+    }
+
     while (
       messageTimestamps.length > 0 &&
       now - messageTimestamps[0] > RATE_LIMIT_WINDOW_MS
@@ -107,6 +169,11 @@ io.on('connection', (socket) => {
     }
 
     messageTimestamps.push(now);
+
+    if (isAdminAttempt) {
+      io.emit('message', createSystemMessage(message));
+      return;
+    }
 
     io.emit('message', {
       type: 'user',

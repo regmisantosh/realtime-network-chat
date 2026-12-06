@@ -160,6 +160,29 @@ h1 {
     font-size: 16px;
 }
 
+.admin-password-wrap {
+    margin-bottom: 10px;
+}
+
+#admin-password {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #4a6fa5;
+    border-radius: 8px;
+    font-size: 16px;
+    background-color: #f4f7fb;
+}
+
+.admin-verified-note {
+    background-color: #e8f5e9;
+    color: #2e7d32;
+    border: 1px solid #a5d6a7;
+    border-radius: 8px;
+    padding: 6px 12px;
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+}
+
 .message-area {
     display: flex;
     gap: 10px;
@@ -221,7 +244,7 @@ h1 {
         padding: 10px;
     }
 
-    #name, #field {
+    #name, #field, #admin-password {
         padding: 10px;
     }
 }
