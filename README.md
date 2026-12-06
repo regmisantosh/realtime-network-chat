@@ -2,11 +2,42 @@
 
 A real-time chat application built by Santosh Regmi with Node.js, Express, and Socket.IO that enables instant communication between connected users without storing messages in a database.
 
+## Screenshots
+
+### Desktop
+
+**Light Mode**
+
+![Desktop Light Mode](docs/screenshots/desktop-light.png)
+
+**Dark Mode**
+
+![Desktop Dark Mode](docs/screenshots/desktop-dark.png)
+
+### Mobile
+
+<table>
+  <tr>
+    <td align="center"><strong>Light Mode</strong></td>
+    <td align="center"><strong>Dark Mode</strong></td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/mobile-light.png" alt="Mobile Light Mode" width="320" />
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/mobile-dark.png" alt="Mobile Dark Mode" width="320" />
+    </td>
+  </tr>
+</table>
+
 ## Features
 - Real-time messaging over WebSockets (Socket.IO v4)
-- User join/leave notifications and live connection status
-- Server-side input validation, reserved username protection, and rate limiting
-- XSS-safe message rendering and responsive UI
+- Live online presence sidebar on desktop with participant badges
+- Light and dark themes synced to system preference with manual toggle
+- Message grouping, local timestamps, smart auto-scroll, and optional sound alerts
+- Password-protected `admin` server announcements via `.env`
+- Server-side input validation, rate limiting, and XSS-safe DOM rendering
 
 ## Technologies
 - Node.js / Express
